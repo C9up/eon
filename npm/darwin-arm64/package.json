@@ -1,6 +1,6 @@
 {
   "name": "@c9up/eon-darwin-arm64",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "The darwin-arm64 native engine of @c9up/eon, installed by it as an optional dependency.",
   "os": [
     "darwin"

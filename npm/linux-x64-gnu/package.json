@@ -1,6 +1,6 @@
 {
   "name": "@c9up/eon-linux-x64-gnu",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "The linux-x64-gnu native engine of @c9up/eon, installed by it as an optional dependency.",
   "os": [
     "linux"

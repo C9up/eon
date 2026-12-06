@@ -1,6 +1,6 @@
 {
   "name": "@c9up/eon-win32-x64-msvc",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "The win32-x64-msvc native engine of @c9up/eon, installed by it as an optional dependency.",
   "os": [
     "win32"

@@ -1,6 +1,6 @@
 {
   "name": "@c9up/eon",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Eon — time-series data layer for the Ream framework (TDengine-backed)",
   "license": "MIT",
   "type": "module",
@@ -71,11 +71,11 @@
     "reflect-metadata": "^0.2.2"
   },
   "optionalDependencies": {
-    "@c9up/eon-linux-x64-gnu": "0.2.16",
-    "@c9up/eon-linux-arm64-gnu": "0.2.16",
-    "@c9up/eon-darwin-x64": "0.2.16",
-    "@c9up/eon-darwin-arm64": "0.2.16",
-    "@c9up/eon-win32-x64-msvc": "0.2.16"
+    "@c9up/eon-linux-x64-gnu": "0.2.17",
+    "@c9up/eon-linux-arm64-gnu": "0.2.17",
+    "@c9up/eon-darwin-x64": "0.2.17",
+    "@c9up/eon-darwin-arm64": "0.2.17",
+    "@c9up/eon-win32-x64-msvc": "0.2.17"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
