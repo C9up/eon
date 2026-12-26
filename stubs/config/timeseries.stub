@@ -2,7 +2,7 @@
 to: config/timeseries.ts
 ---
 import { defineConfig } from '@c9up/eon'
-import env from '#start/env'
+import env from '#start/env.js'
 
 export default defineConfig({
   url: env.get('TDENGINE_URL'),

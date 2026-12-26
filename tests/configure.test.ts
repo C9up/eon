@@ -133,7 +133,7 @@ describe("eon > configure", () => {
 		// A container missing the variables must fail at boot, not connect to
 		// localhost as root.
 		const content = state.files[0]?.content ?? "";
-		expect(content).toContain("import env from '#start/env'");
+		expect(content).toContain("import env from '#start/env.js'");
 		for (const name of [
 			"TDENGINE_URL",
 			"TDENGINE_USER",
