@@ -114,11 +114,6 @@ jobs:
         include:
           - { os: ubuntu-latest,    suffix: linux-x64-gnu,   target: x86_64-unknown-linux-gnu,  test: true }
           - { os: ubuntu-24.04-arm, suffix: linux-arm64-gnu, target: aarch64-unknown-linux-gnu, test: true }
-          # One macOS job builds both darwin binaries: macOS runners are the
-          # scarce ones, and a second leg was left unassigned ("not acquired")
-          # often enough to stop the publish. darwin-x64 is cross-compiled after
-          # the tests, build-only: an x86_64 .node cannot load on this runner.
-          - { os: macos-15,         suffix: darwin-arm64,    target: aarch64-apple-darwin,      test: true, cross: x86_64-apple-darwin, cross_suffix: darwin-x64 }
           - { os: windows-latest,   suffix: win32-x64-msvc,  target: x86_64-pc-windows-msvc,    test: true }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -138,7 +133,7 @@ jobs:
       # one is what a human reads. With JSON alone a failure printed an exit
       # code and not one word about which test failed.
       - name: Add Rust target
-        run: rustup target add ${{ matrix.target }} ${{ matrix.cross }}
+        run: rustup target add ${{ matrix.target }}
 
       # pnpm reads its settings (seven-day release age, allowed install
       # scripts) from pnpm-workspace.yaml; .github/pnpm-ci.yaml says why it
@@ -163,7 +158,7 @@ jobs:
         run: pnpm exec vitest run --exclude='**/*.integration.test.ts' --reporter=verbose --reporter=default --reporter=json --outputFile=test-results.json
         shell: bash
 
-      - name: Smoke gate — tests ran AND zero skipped (Linux/macOS)
+      - name: Smoke gate — tests ran AND zero skipped (Linux)
         if: matrix.test && runner.os != 'Windows'
         run: |
           if [ ! -f test-results.json ]; then
@@ -209,19 +204,93 @@ jobs:
             index.${{ matrix.suffix }}.node
           if-no-files-found: error
 
-      - name: Build NAPI binary (${{ matrix.cross_suffix }}, cross-compiled)
-        if: matrix.cross
-        run: pnpm build:napi
-        env:
-          CARGO_BUILD_TARGET: ${{ matrix.cross }}
-
-      - name: Upload artefact (${{ matrix.cross_suffix }})
-        if: matrix.cross
+  # Both macOS binaries, cross-compiled on Linux: macOS runners are scarce enough
+  # that their jobs were cancelled in the queue, before a single step, and every
+  # publish waited on them. Zig brings the macOS linker and system stubs, which
+  # is all a crate without Apple frameworks needs.
+  darwin-binaries:
+    name: Build (darwin, cross-compiled)
+    needs: version-gate
+    if: needs.version-gate.outputs.bumped == 'true'
+    runs-on: ubuntu-latest
+    env:
+      # Without it Zig targets its own default, macOS 15, and the binary would
+      # refuse older systems. 11.0 is the first release on Apple silicon.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Add the Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Zig and cargo-zigbuild, pinned by hash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/zig"
+          cat > "$RUNNER_TEMP/zig.txt" <<'REQ'
+          ziglang==0.17.1 \
+              --hash=sha256:ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54
+          cargo-zigbuild==0.25.1 \
+              --hash=sha256:629980ec64a07528b21e0493efe88780fe7faec40a473e25fcbfcff65261b76d
+          REQ
+          "$RUNNER_TEMP/zig/bin/python" -m pip install --disable-pip-version-check --no-cache-dir \
+            --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/zig.txt"
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Build both binaries
+        run: |
+          set -euo pipefail
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo zigbuild --locked --release -p eon-query-napi --target "$target"
+            CARGO_BUILD_TARGET="$target" node scripts/copy-napi.mjs
+          done
+          file index.darwin-arm64.node | tee /dev/stderr | grep -q 'Mach-O 64-bit.*arm64'
+          file index.darwin-x64.node | tee /dev/stderr | grep -q 'Mach-O 64-bit.*x86_64'
+      - name: Upload artefact (darwin-arm64)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: eon-napi-${{ matrix.cross_suffix }}
-          path: index.${{ matrix.cross_suffix }}.node
+          name: eon-napi-darwin-arm64
+          path: index.darwin-arm64.node
           if-no-files-found: error
+      - name: Upload artefact (darwin-x64)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eon-napi-darwin-x64
+          path: index.darwin-x64.node
+          if-no-files-found: error
+
+  # The cross-compiled arm64 binary, loaded and tested on a real Mac. Publish
+  # does not wait for it: a runner may never come. A failure here still matters.
+  darwin-test:
+    name: Test (darwin-arm64)
+    needs: darwin-binaries
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with: { version: 12.21.0 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+      - run: cp .github/pnpm-ci.yaml pnpm-workspace.yaml
+      - name: Install dependencies
+        run: pnpm install
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: eon-napi-darwin-arm64
+      - name: Vitest (unit)
+        run: pnpm exec vitest run --exclude='**/*.integration.test.ts' --reporter=default --reporter=json --outputFile=test-results.json
+      - name: Smoke gate — tests ran AND zero skipped
+        run: |
+          total=$(jq '[.testResults[].assertionResults[]] | length' test-results.json)
+          skipped=$(jq '[.testResults[].assertionResults[] | select(.status != "passed" and .status != "failed")] | length' test-results.json)
+          echo "$total tests, $skipped skipped"
+          if [ "$total" -eq 0 ] || [ "$skipped" -ne 0 ]; then
+            echo "::error::$total tests ran, $skipped skipped — check NAPI binary load path"
+            exit 1
+          fi
 
   # Cargo tests + clippy run once on linux-x64-gnu — Rust logic is
   # platform-independent.
@@ -396,7 +465,7 @@ jobs:
       # authenticates with).
       id-token: write
     timeout-minutes: 15
-    needs: [quality, build-and-test, cargo-tests, integration, ts-tests, audit, npm-audit]
+    needs: [quality, build-and-test, darwin-binaries, cargo-tests, integration, ts-tests, audit, npm-audit]
     if: github.event_name == 'workflow_dispatch'
     # A publish is a deployment to npm. The environment's protection rules
     # (required reviewer, deployments from v* tags only) are what stands
