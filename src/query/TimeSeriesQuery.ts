@@ -58,12 +58,7 @@ export type EonWhereOperator =
 
 /** FILL modes in scope (58.5). `VALUE` carries the fill constants. */
 export type EonFillMode =
-	| "none"
-	| "null"
-	| "prev"
-	| "next"
-	| "linear"
-	| "value";
+	"none" | "null" | "prev" | "next" | "linear" | "value";
 
 /** ORDER BY direction. */
 export type EonOrderDirection = "asc" | "desc";

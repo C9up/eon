@@ -7,12 +7,7 @@
  */
 
 export type FixtureCell =
-	| number
-	| bigint
-	| boolean
-	| string
-	| Uint8Array
-	| null;
+	number | bigint | boolean | string | Uint8Array | null;
 
 export interface FixtureColumn {
 	readonly type: number;
